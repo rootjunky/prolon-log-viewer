@@ -1,0 +1,10 @@
+# Real controller data and ProLon's own files stay local
+logs/*
+!logs/.gitkeep
+samples/
+src/
+analysis/
+*.xls
+*.csv
+__pycache__/
+!examples/*.csv

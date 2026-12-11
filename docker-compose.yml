@@ -1,0 +1,17 @@
+services:
+  prolon-log-viewer:
+    build: .
+    image: prolon-log-viewer:latest
+    container_name: prolon-log-viewer
+    restart: unless-stopped
+    ports:
+      - "${PROLON_PORT:-8088}:8080"   # host:container, open http://<host>:8088
+    volumes:
+      - ./logs:/logs:ro               # drop ProLon exports (.csv/.xls) in ./logs
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL

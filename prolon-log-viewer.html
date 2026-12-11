@@ -1,0 +1,1004 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ProLon Log Viewer</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f4f5f7;
+  --surface-1: #ffffff;
+  --border: #e2e4e8;
+  --grid: #eceef1;
+  --axis: #c9ccd2;
+  --text-primary: #191919;
+  --text-secondary: #666666;
+  --accent: #257de0;
+  --accent-ink: #ffffff;
+  --select: rgba(37,125,224,.12);
+  --gap: rgba(0,0,0,.035);
+  --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600;
+  --series-5: #ee7fac; --series-6: #008a17; --series-7: #6a4ce2; --series-8: #ec4647;
+  --critical: #dc3c3d;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --bg: #111213; --surface-1: #191919; --border: #2c2e31; --grid: #242628; --axis: #3a3d41;
+    --text-primary: #efefef; --text-secondary: #9c9c9c; --accent: #338ced; --select: rgba(51,140,237,.18);
+    --gap: rgba(255,255,255,.04);
+    --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+    --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef; --series-8: #eb6263;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111213; --surface-1: #191919; --border: #2c2e31; --grid: #242628; --axis: #3a3d41;
+  --text-primary: #efefef; --text-secondary: #9c9c9c; --accent: #338ced; --select: rgba(51,140,237,.18);
+  --gap: rgba(255,255,255,.04);
+  --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+  --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef; --series-8: #eb6263;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text-primary); }
+button, select, input { font: inherit; color: inherit; }
+button, select { background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+button:hover, select:hover { border-color: var(--axis); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+button[aria-pressed="true"] { background: var(--select); border-color: var(--accent); }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--surface-1); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+header h1 { font-size: 16px; margin: 0; font-weight: 650; }
+header .file { color: var(--text-secondary); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40ch; }
+header .spacer { flex: 1; }
+
+.toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 16px; }
+.toolbar .group { display: flex; gap: 4px; align-items: center; }
+.toolbar label { color: var(--text-secondary); font-size: 13px; }
+.toolbar .range { color: var(--text-secondary); font-size: 13px; font-variant-numeric: tabular-nums; margin-left: auto; }
+
+main { display: grid; grid-template-columns: 300px 1fr; gap: 12px; padding: 0 16px 16px; min-height: 0; }
+@media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; }
+aside.card { padding: 12px; align-self: start; }
+main > section.card { min-width: 0; overflow: hidden; }
+aside h2 { font-size: 13px; font-weight: 600; margin: 0 0 8px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .04em; }
+.meta { font-size: 13px; color: var(--text-secondary); margin-bottom: 14px; display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; }
+.meta .segs { display: flex; flex-wrap: wrap; gap: 4px; }
+.meta .segs button { padding: 1px 8px; font-size: 12px; }
+.meta b { color: var(--text-primary); font-weight: 500; font-variant-numeric: tabular-nums; }
+.ch { display: grid; grid-template-columns: auto 18px 1fr; gap: 4px 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--border); }
+.ch input[type=checkbox] { margin: 0; width: 16px; height: 16px; accent-color: var(--accent); }
+.ch .key { width: 18px; height: 3px; border-radius: 2px; }
+.ch input.name { border: 1px solid transparent; background: transparent; border-radius: 4px; padding: 2px 4px; min-width: 0; width: 100%; font-weight: 500; }
+.ch input.name:hover { border-color: var(--border); }
+.ch .sub { grid-column: 3; font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; padding-left: 5px; }
+.ch.off .sub, .ch.off input.name { opacity: .55; }
+
+#charts { padding: 8px 8px 4px; min-width: 0; }
+.panel { position: relative; }
+.panel + .panel { border-top: 1px solid var(--border); }
+.panel .ptitle { position: absolute; left: 60px; top: 6px; font-size: 12px; color: var(--text-secondary); pointer-events: none; }
+.panel .legend { position: absolute; right: 14px; top: 4px; display: flex; gap: 12px; flex-wrap: wrap; justify-content: flex-end; font-size: 12px; color: var(--text-secondary); pointer-events: none; max-width: 70%; }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.legend i { display: inline-block; width: 14px; height: 2px; border-radius: 1px; }
+canvas { display: block; width: 100%; touch-action: none; }
+canvas.plot { cursor: crosshair; }
+#overview { margin: 6px 0 2px; border-top: 1px solid var(--border); padding-top: 6px; }
+#overview canvas { cursor: grab; height: 46px; }
+.hint { font-size: 12px; color: var(--text-secondary); padding: 4px 8px 6px; }
+
+#tip { position: fixed; pointer-events: none; z-index: 10; background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; box-shadow: 0 4px 18px rgba(0,0,0,.14); font-size: 12px; display: none; min-width: 180px; }
+#tip .t { color: var(--text-secondary); margin-bottom: 4px; font-variant-numeric: tabular-nums; }
+#tip .row { display: grid; grid-template-columns: 14px auto 1fr; gap: 8px; align-items: center; }
+#tip .row i { height: 2px; border-radius: 1px; }
+#tip .row b { font-weight: 650; font-variant-numeric: tabular-nums; text-align: right; }
+#tip .row span { color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 26ch; }
+
+#tableView { display: none; overflow: auto; max-height: calc(100vh - 170px); }
+table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+th, td { padding: 4px 10px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
+th { position: sticky; top: 0; background: var(--surface-1); font-weight: 600; text-align: right; }
+th:first-child, td:first-child { text-align: left; }
+td.na { color: var(--text-secondary); }
+.tnote { padding: 8px 10px; color: var(--text-secondary); font-size: 12px; }
+
+#drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; margin: 40px auto; max-width: 640px; padding: 48px 32px; border: 2px dashed var(--axis); border-radius: 14px; background: var(--surface-1); }
+#drop.over { border-color: var(--accent); background: var(--select); }
+#drop h2 { margin: 0; font-size: 20px; }
+#drop p { margin: 0; color: var(--text-secondary); }
+#err { color: var(--critical); font-weight: 500; }
+#serverList { width: 100%; text-align: left; border-top: 1px solid var(--border); padding-top: 14px; }
+#serverList h3 { font-size: 13px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .04em; margin: 0 0 6px; }
+#serverList ul { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow: auto; }
+#serverList li button { width: 100%; display: flex; justify-content: space-between; gap: 12px; border: 0; border-radius: 6px; padding: 7px 10px; text-align: left; }
+#serverList li button:hover { background: var(--select); }
+#serverList li span { color: var(--text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#serverSel { max-width: 26ch; }
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ProLon Log Viewer</h1>
+  <span class="file" id="fileName"></span>
+  <span class="spacer"></span>
+  <select id="serverSel" class="hidden" aria-label="Logs on server"><option value="">Logs on server…</option></select>
+  <button id="openBtn" class="primary">Open log…</button>
+  <button id="themeBtn" title="Toggle light/dark">◐ Theme</button>
+  <input type="file" id="fileInput" accept=".xls,.csv,.txt,.log,text/plain" hidden>
+</header>
+
+<section id="drop">
+  <h2>Open a ProLon log</h2>
+  <p>Drop the exported log here: either the <b>.xls</b> trend template that already has data in it, or the raw log text (.csv/.txt).</p>
+  <p>The file is read in your browser and never uploaded anywhere.</p>
+  <button class="primary" id="openBtn2">Choose file…</button>
+  <p id="err" role="alert"></p>
+  <div id="serverList" class="hidden"><h3>Logs on this server</h3><ul></ul></div>
+</section>
+
+<div id="app" class="hidden">
+  <div class="toolbar">
+    <div class="group" role="group" aria-label="Time range">
+      <button data-range="24">24 h</button>
+      <button data-range="72">3 d</button>
+      <button data-range="168">7 d</button>
+      <button data-range="all">All</button>
+    </div>
+    <div class="group">
+      <button id="zoomIn" title="Zoom in (+)">+</button>
+      <button id="zoomOut" title="Zoom out (-)">&minus;</button>
+    </div>
+    <div class="group">
+      <label for="tempUnit">Temp</label>
+      <select id="tempUnit"><option value="F">°F</option><option value="C">°C</option></select>
+      <label for="dateOrder">Dates</label>
+      <select id="dateOrder" title="How the log writes dates"><option value="auto">Auto</option><option value="DMY">dd/mm/yy</option><option value="MDY">mm/dd/yy</option></select>
+    </div>
+    <div class="group" role="group" aria-label="View">
+      <button id="viewChart" aria-pressed="true">Chart</button>
+      <button id="viewTable" aria-pressed="false">Table</button>
+    </div>
+    <div class="group">
+      <button id="csvBtn" title="Download the decoded data (visible range) as CSV">Export CSV</button>
+      <button id="pngBtn" title="Save the charts as a PNG image">Save PNG</button>
+    </div>
+    <span class="range" id="rangeText"></span>
+  </div>
+  <main>
+    <aside class="card">
+      <h2>Log</h2>
+      <div class="meta" id="meta"></div>
+      <h2>Points</h2>
+      <div id="channels"></div>
+    </aside>
+    <section class="card">
+      <div id="charts"></div>
+      <div id="overview"><canvas id="ov"></canvas></div>
+      <div class="hint">Drag across a chart to zoom in · wheel to zoom · Shift+drag or drag the overview window to pan · double-click to show all · ← → keys pan</div>
+      <div id="tableView"></div>
+    </section>
+  </main>
+</div>
+<div id="tip" role="tooltip"></div>
+
+<script>
+'use strict';
+/* =====================================================================
+   1. Minimal OLE2 / BIFF8 reader: pulls the text rows out of the
+      "Imported Data" sheet of a ProLon .xls template. No dependencies.
+   ===================================================================== */
+const XLS = (() => {
+  const END = 0xFFFFFFFA;
+  function ole(buf) {
+    const dv = new DataView(buf), u8 = new Uint8Array(buf);
+    const sig = [0xD0,0xCF,0x11,0xE0,0xA1,0xB1,0x1A,0xE1];
+    if (!sig.every((b, i) => u8[i] === b)) throw new Error('Not an .xls (OLE) file');
+    const ss = 1 << dv.getUint16(30, true), mss = 1 << dv.getUint16(32, true);
+    const nfat = dv.getUint32(44, true), dirStart = dv.getUint32(48, true);
+    const miniCut = dv.getUint32(56, true), miniFatStart = dv.getUint32(60, true);
+    let difatStart = dv.getUint32(68, true); const ndifat = dv.getUint32(72, true);
+    const secOff = n => 512 + n * ss;
+    const difat = [];
+    for (let i = 0; i < 109; i++) difat.push(dv.getUint32(76 + i * 4, true));
+    for (let k = 0; k < ndifat && difatStart < END; k++) {
+      const o = secOff(difatStart), n = ss / 4;
+      for (let i = 0; i < n - 1; i++) difat.push(dv.getUint32(o + i * 4, true));
+      difatStart = dv.getUint32(o + (n - 1) * 4, true);
+    }
+    const fat = [];
+    difat.filter(x => x < END).slice(0, nfat).forEach(s => {
+      const o = secOff(s); for (let i = 0; i < ss / 4; i++) fat.push(dv.getUint32(o + i * 4, true));
+    });
+    const chain = start => {
+      const parts = []; let s = start; const seen = new Set();
+      while (s < END && !seen.has(s) && secOff(s) < u8.length) { seen.add(s); parts.push(u8.subarray(secOff(s), secOff(s) + ss)); s = fat[s]; }
+      return concat(parts);
+    };
+    const minifat = [];
+    if (miniFatStart < END) { const m = chain(miniFatStart), mdv = new DataView(m.buffer, m.byteOffset, m.byteLength); for (let i = 0; i + 4 <= m.length; i += 4) minifat.push(mdv.getUint32(i, true)); }
+    const dir = chain(dirStart), ddv = new DataView(dir.buffer, dir.byteOffset, dir.byteLength);
+    const entries = [];
+    for (let i = 0; i + 128 <= dir.length; i += 128) {
+      const nl = ddv.getUint16(i + 64, true);
+      let name = ''; for (let k = 0; k < Math.max(nl - 2, 0); k += 2) name += String.fromCharCode(ddv.getUint16(i + k, true));
+      entries.push({ name, type: dir[i + 66], start: ddv.getUint32(i + 116, true), size: ddv.getUint32(i + 120, true) });
+    }
+    const root = entries[0];
+    const ministream = root.start < END ? chain(root.start).subarray(0, root.size) : new Uint8Array(0);
+    function read(name) {
+      const e = entries.find(x => x.name === name && x.type === 2);
+      if (!e) return null;
+      if (e.size < miniCut) {
+        const parts = []; let s = e.start;
+        while (s < END && parts.length < 1e6) { parts.push(ministream.subarray(s * mss, (s + 1) * mss)); s = minifat[s]; }
+        return concat(parts).subarray(0, e.size);
+      }
+      return chain(e.start).subarray(0, e.size);
+    }
+    return { read };
+  }
+  function concat(parts) {
+    const n = parts.reduce((a, p) => a + p.length, 0), out = new Uint8Array(n); let o = 0;
+    for (const p of parts) { out.set(p, o); o += p.length; }
+    return out;
+  }
+  const latin1 = new TextDecoder('latin1'), utf16 = new TextDecoder('utf-16le');
+
+  function rk(v) {
+    let n;
+    if (v & 2) { n = v >> 2; }
+    else { const b = new DataView(new ArrayBuffer(8)); b.setUint32(4, v & 0xFFFFFFFC, true); b.setUint32(0, 0, true); n = b.getFloat64(0, true); }
+    return (v & 1) ? n / 100 : n;
+  }
+
+  function workbookRows(buf) {
+    const f = ole(buf);
+    const wb = f.read('Workbook') || f.read('Book');
+    if (!wb) throw new Error('No workbook stream found in this .xls');
+    const dv = new DataView(wb.buffer, wb.byteOffset, wb.byteLength);
+    const recs = [];
+    for (let i = 0; i + 4 <= wb.length;) { const rt = dv.getUint16(i, true), ln = dv.getUint16(i + 2, true); recs.push({ off: i, rt, s: i + 4, ln }); i += 4 + ln; }
+    // Shared string table (handles CONTINUE records)
+    const sst = []; const sheets = [];
+    for (let k = 0; k < recs.length; k++) {
+      const r = recs[k];
+      if (r.rt === 0x00FC) {
+        const chunks = [wb.subarray(r.s + 8, r.s + r.ln)];
+        for (let j = k + 1; j < recs.length && recs[j].rt === 0x003C; j++) chunks.push(wb.subarray(recs[j].s, recs[j].s + recs[j].ln));
+        const unique = dv.getUint32(r.s + 4, true);
+        let ci = 0, p = 0;
+        try {
+          for (let n = 0; n < unique; n++) {
+            if (p >= chunks[ci].length) { ci++; p = 0; }
+            let b = chunks[ci];
+            const cch = b[p] | (b[p + 1] << 8); p += 2;
+            const fl = b[p]; p += 1;
+            let nrun = 0, ext = 0;
+            if (fl & 8) { nrun = b[p] | (b[p + 1] << 8); p += 2; }
+            if (fl & 4) { ext = (b[p] | (b[p + 1] << 8) | (b[p + 2] << 16) | (b[p + 3] << 24)) >>> 0; p += 4; }
+            let s = '', wide = fl & 1;
+            while (s.length < cch) {
+              if (p >= chunks[ci].length) { ci++; p = 0; wide = chunks[ci][0] & 1; p = 1; }
+              b = chunks[ci];
+              const need = cch - s.length;
+              if (wide) { const n2 = Math.min(need, (b.length - p) >> 1); s += utf16.decode(b.subarray(p, p + 2 * n2)); p += 2 * n2; }
+              else { const n2 = Math.min(need, b.length - p); s += latin1.decode(b.subarray(p, p + n2)); p += n2; }
+            }
+            let skip = nrun * 4 + ext;
+            while (skip > 0) { if (p >= chunks[ci].length) { ci++; p = 0; } const n2 = Math.min(skip, chunks[ci].length - p); p += n2; skip -= n2; }
+            sst.push(s);
+          }
+        } catch (e) { /* truncated SST: keep what we have */ }
+      } else if (r.rt === 0x0085) {
+        const pos = dv.getUint32(r.s, true), cch = wb[r.s + 6], fl = wb[r.s + 7];
+        const raw = wb.subarray(r.s + 8, r.s + 8 + cch * (fl & 1 ? 2 : 1));
+        sheets.push({ pos, name: (fl & 1 ? utf16 : latin1).decode(raw) });
+      }
+    }
+    const byOff = new Map(recs.map((r, i) => [r.off, i]));
+    const result = [];
+    for (const sh of sheets) {
+      let k = byOff.get(sh.pos); if (k == null) continue;
+      const cells = new Map(); // row -> Map(col -> value)
+      const put = (r, c, v) => { if (!cells.has(r)) cells.set(r, new Map()); cells.get(r).set(c, v); };
+      for (k++; k < recs.length && recs[k].rt !== 0x000A; k++) {
+        const { rt, s, ln } = recs[k];
+        if (rt === 0x00FD) put(dv.getUint16(s, true), dv.getUint16(s + 2, true), sst[dv.getUint32(s + 6, true)] ?? '');
+        else if (rt === 0x0203) put(dv.getUint16(s, true), dv.getUint16(s + 2, true), dv.getFloat64(s + 6, true));
+        else if (rt === 0x027E) put(dv.getUint16(s, true), dv.getUint16(s + 2, true), rk(dv.getUint32(s + 6, true)));
+        else if (rt === 0x00BD) {
+          const r0 = dv.getUint16(s, true); let c = dv.getUint16(s + 2, true);
+          for (let q = s + 4; q + 6 <= s + ln - 2; q += 6, c++) put(r0, c, rk(dv.getUint32(q + 2, true)));
+        } else if (rt === 0x0204) { // LABEL (older files)
+          const cch = dv.getUint16(s + 6, true), fl = wb[s + 8];
+          put(dv.getUint16(s, true), dv.getUint16(s + 2, true), (fl & 1 ? utf16 : latin1).decode(wb.subarray(s + 9, s + 9 + cch * (fl & 1 ? 2 : 1))));
+        }
+      }
+      result.push({ name: sh.name, cells });
+    }
+    return result;
+  }
+
+  const pad2 = n => String(n).padStart(2, '0');
+  function serialDate(v) { // Excel serial -> dd/mm/yy
+    const d = new Date(Math.round((v - 25569) * 864e5));
+    return `${pad2(d.getUTCDate())}/${pad2(d.getUTCMonth() + 1)}/${pad2(d.getUTCFullYear() % 100)}`;
+  }
+  function serialTime(v) {
+    const s = Math.round((v % 1) * 86400);
+    return `${pad2(Math.floor(s / 3600))}:${pad2(Math.floor(s / 60) % 60)}:${pad2(s % 60)}`;
+  }
+
+  /* Turn the sheet back into the raw log text lines. The template is filled by
+     a text import; depending on the delimiter used, a line can be spread over
+     several cells with the commas still inside them (space-delimited import),
+     or one field per cell (comma-delimited import). Handle both. */
+  function toLines(buf) {
+    const sheets = workbookRows(buf);
+    const looksLikeLog = sh => [...sh.cells.values()].some(row => [...row.values()].some(v => typeof v === 'string' && /^\s*DATE\s*,?\s*(SEC|TIME)?/i.test(v)));
+    const sh = sheets.find(s => /imported/i.test(s.name) && s.cells.size) || sheets.find(looksLikeLog);
+    if (!sh) throw new Error('Could not find the "Imported Data" sheet in this .xls');
+    const lines = [];
+    for (const r of [...sh.cells.keys()].sort((a, b) => a - b)) {
+      const row = sh.cells.get(r);
+      const cols = [...row.keys()].sort((a, b) => a - b);
+      let vals = cols.map(c => row.get(c));
+      const spread = vals.some(v => typeof v === 'string' && v.includes(','));
+      if (!spread && typeof vals[0] === 'number' && vals[0] > 20000) { // real dates in cells
+        const d = vals[0];
+        vals = [serialDate(d), typeof vals[1] === 'number' && vals[1] < 1 ? serialTime(vals[1]) : serialTime(d), ...vals.slice(typeof vals[1] === 'number' && vals[1] < 1 ? 2 : 1)];
+      }
+      const strs = vals.map(v => typeof v === 'number' ? (Number.isInteger(v) ? String(v) : String(+v.toFixed(6))) : v);
+      lines.push(strs.join(spread ? ' ' : ','));
+    }
+    return { lines, sheet: sh.name };
+  }
+  return { toLines };
+})();
+
+/* =====================================================================
+   2. ProLon log parsing + scaling (mirrors the template's formulas)
+   ===================================================================== */
+const DIV100 = new Set(['C', 'F', 'IN.H20', 'IN.H2O']);
+const DIV10 = new Set(['%', 'PA', 'V', 'PSI', 'MA', 'A', 'HZ', 'KW', 'KWH', 'GPM', 'L/S', 'FPM', 'M/S', 'IN', 'FT', 'MM', 'M', 'NO_UNIT', 'BTU/LB']);
+
+function parseLog(lines) {
+  lines = lines.map(l => l.replace(/\r$/, '')).filter(l => l.trim() !== '');
+  let unitIdx = lines.findIndex(l => /^\s*DATE\s*,\s*(SEC|TIME)\b/.test(l));
+  if (unitIdx < 0) unitIdx = lines.findIndex((l, i) => /^\s*date\s*,/i.test(l) && !/^\s*date\s*,/i.test(lines[i + 1] || '') && /^\s*\d/.test(lines[i + 1] || ''));
+  if (unitIdx < 0) throw new Error('This does not look like a ProLon log (no "DATE,SEC,…" units line found).');
+  const split = l => l.split(',').map(s => s.trim());
+  const units = split(lines[unitIdx]).slice(2);
+  const nameLine = unitIdx > 0 && /^\s*date\s*,/i.test(lines[unitIdx - 1]) ? lines[unitIdx - 1] : null;
+  const cfgLine = lines.slice(0, nameLine ? unitIdx - 1 : unitIdx).find(l => /\d+-\d+/.test(l)) || '';
+  const cfg = cfgLine.trim().split('/');
+  const points = cfg.length > units.length ? cfg.slice(cfg.length - units.length) : cfg.slice(1);
+  const rawNames = nameLine ? split(nameLine).slice(2) : [];
+  const rows = [];
+  let bad = 0;
+  for (let i = unitIdx + 1; i < lines.length; i++) {
+    const f = split(lines[i]);
+    if (f.length < 3 || !/^\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}$/.test(f[0])) { bad++; continue; }
+    const v = new Array(units.length);
+    for (let c = 0; c < units.length; c++) {
+      const s = f[c + 2];
+      const n = s === undefined || s === '' ? NaN : Number(s);
+      v[c] = Number.isFinite(n) && Math.abs(n) <= 32700 ? n : null; // 32767 = sensor fault / no reading
+    }
+    rows.push({ d: f[0], tm: f[1], v });
+  }
+  if (!rows.length) throw new Error('No data rows found in the log.');
+  const channels = units.map((u, i) => {
+    let name = rawNames[i] || '';
+    const pt = points[i] && /\d+-\d+/.test(points[i]) ? points[i].trim() : '';
+    if (!name) name = pt ? `Point ${pt}` : `Channel ${i + 1}`;
+    return { idx: i, rawUnit: u, point: pt, name, defaultName: name };
+  });
+  return { channels, rows, header: cfg[0] && !/\d+-\d+/.test(cfg[0]) ? cfg[0] : '', skipped: bad, rawNameLine: nameLine };
+}
+
+function detectDateOrder(rows) {
+  let a12 = false, b12 = false;
+  for (const r of rows) { const [a, b] = r.d.split(/[\/.-]/).map(Number); if (a > 12) a12 = true; if (b > 12) b12 = true; }
+  if (a12 && !b12) return 'DMY';
+  if (b12 && !a12) return 'MDY';
+  // ambiguous: pick the order that gives the smoothest time series
+  const score = ord => { const t = rows.map(r => toTime(r, ord)).sort((x, y) => x - y); let big = 0; for (let i = 1; i < t.length; i++) if (t[i] - t[i - 1] > 864e5) big++; return big; };
+  return score('MDY') < score('DMY') ? 'MDY' : 'DMY'; // ProLon (Canada) default dd/mm/yy
+}
+function toTime(r, ord) {
+  let [a, b, y] = r.d.split(/[\/.-]/).map(Number);
+  if (y < 100) y += 2000;
+  const [day, mon] = ord === 'MDY' ? [b, a] : [a, b];
+  const [h, m, s] = r.tm.split(':').map(Number);
+  return new Date(y, mon - 1, day, h || 0, m || 0, s || 0).getTime();
+}
+
+function unitInfo(rawUnit, tempPref) {
+  const U = rawUnit.trim().toUpperCase();
+  if (U === 'C' || U === 'F') return { label: tempPref === 'C' ? '°C' : '°F', conv: tempPref === 'C' ? r => r / 100 : r => r / 100 * 1.8 + 32, group: 'temp', dp: 1 };
+  if (DIV100.has(U)) return { label: 'in. H₂O', conv: r => r / 100, group: U, dp: 2 };
+  if (DIV10.has(U)) return { label: rawUnit.trim() === 'NO_UNIT' ? '' : rawUnit.trim(), conv: r => r / 10, group: U, dp: 1 };
+  return { label: rawUnit.trim(), conv: r => r, group: U || 'raw', dp: 0 };
+}
+
+/* =====================================================================
+   3. App state
+   ===================================================================== */
+const $ = s => document.querySelector(s);
+const state = {
+  log: null, fileName: '', order: 'DMY', orderPref: 'auto', tempPref: localStorage.getItem('prolon.temp') || 'F',
+  t: null,          // Float64Array of timestamps (sorted)
+  series: [],       // per channel Float64Array (NaN = gap) in display units
+  view: [0, 1], full: [0, 1], interval: 0, panels: [], hoverIdx: -1, mode: 'chart'
+};
+$('#tempUnit').value = state.tempPref;
+
+function build() {
+  const { log } = state;
+  state.order = state.orderPref === 'auto' ? detectDateOrder(log.rows) : state.orderPref;
+  // Sort by time: the controller keeps a circular buffer, so the oldest entry
+  // is somewhere in the middle of the file (the template's "Min Time Rank").
+  // Unwrap the buffer like the template does: start at the oldest record and
+  // keep file order, so a repeated hour at the DST fall-back stays in sequence.
+  const raw = log.rows.map(r => toTime(r, state.order));
+  let start = 0; for (let i = 1; i < raw.length; i++) if (raw[i] < raw[start]) start = i;
+  let idx = [], prev = -Infinity, dstFix = 0;
+  for (let k = 0; k < raw.length; k++) {
+    const i = (start + k) % raw.length; let t = raw[i];
+    if (t < prev && prev - t <= 2 * 36e5) { t += 36e5; dstFix++; } // clock fell back an hour
+    idx.push([t, i]); prev = t;
+  }
+  idx.sort((a, b) => a[0] - b[0]); // no-op unless the clock was changed by hand
+  state.dstFix = dstFix;
+  const n = idx.length;
+  state.t = Float64Array.from(idx, x => x[0]);
+  state.series = log.channels.map(ch => {
+    ch.u = unitInfo(ch.rawUnit, state.tempPref);
+    const a = new Float64Array(n);
+    for (let k = 0; k < n; k++) { const r = log.rows[idx[k][1]].v[ch.idx]; a[k] = r == null ? NaN : ch.u.conv(r); }
+    return a;
+  });
+  const d = [];
+  for (let i = 1; i < n; i++) d.push(state.t[i] - state.t[i - 1]);
+  d.sort((a, b) => a - b);
+  state.interval = d.length ? d[d.length >> 1] : 60000;
+  state.full = [state.t[0], state.t[n - 1] + (n === 1 ? 60000 : 0)];
+  // Recording runs: split where logging stopped for a long time
+  const brk = Math.max(6 * 36e5, state.interval * 20);
+  state.segments = []; let s0 = 0;
+  for (let i = 1; i <= n; i++) if (i === n || state.t[i] - state.t[i - 1] > brk) { state.segments.push([state.t[s0], state.t[i - 1], i - s0]); s0 = i; }
+  state.view = defaultView();
+}
+
+function defaultView() {
+  const segs = state.segments, span = state.full[1] - state.full[0];
+  let gaps = 0; for (let i = 1; i < segs.length; i++) gaps += segs[i][0] - segs[i - 1][1];
+  if (segs.length > 1 && gaps > span * 0.3) { const L = segs[segs.length - 1]; return [L[0], Math.max(L[1], L[0] + 36e5)]; }
+  return state.full.slice();
+}
+function loadNames() {
+  try { return JSON.parse(localStorage.getItem('prolon.names') || '{}'); } catch { return {}; }
+}
+function nameKey(ch) { return (ch.point || 'ch' + ch.idx) + '|' + ch.defaultName; }
+
+/* =====================================================================
+   4. UI: sidebar, panels
+   ===================================================================== */
+const COLORS = () => { const cs = getComputedStyle(document.documentElement); return [1,2,3,4,5,6,7,8].map(i => cs.getPropertyValue('--series-' + i).trim()); };
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+function fmtDate(ms, withSec) {
+  const d = new Date(ms);
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}${withSec ? ':' + p(d.getSeconds()) : ''}`;
+}
+function fmtDur(ms) {
+  const m = Math.round(ms / 60000);
+  if (m < 120) return m + ' min';
+  const h = ms / 36e5; if (h < 72) return (Math.round(h * 10) / 10) + ' h';
+  return (Math.round(h / 24 * 10) / 10) + ' days';
+}
+
+const split2 = l => l.split(',');
+function renderMeta() {
+  const { log, t } = state;
+  const items = [
+    ['Records', t.length.toLocaleString()],
+    ['From', fmtDate(t[0])],
+    ['To', fmtDate(t[t.length - 1])],
+    ['Interval', fmtDur(state.interval)],
+    ['Dates', state.order === 'DMY' ? 'dd/mm/yy' : 'mm/dd/yy'],
+  ];
+  if (log.rawNameLine && split2(log.rawNameLine).length - 2 < log.channels.length) items.push(['Header', log.rawNameLine.replace(/^\s*date\s*,\s*time\s*,?/i, '').trim() || '—']);
+  if (log.header) items.push(['Log code', log.header]);
+  if (state.dstFix) items.push(['Clock change', `${state.dstFix} records in a repeated DST hour, kept in order`]);
+  const m = $('#meta'); m.textContent = '';
+  for (const [k, v] of items) { const a = document.createElement('span'); a.textContent = k; const b = document.createElement('b'); b.textContent = v; m.append(a, b); }
+  if (state.segments.length > 1) {
+    const a = document.createElement('span'); a.textContent = 'Runs';
+    const b = document.createElement('div'); b.className = 'segs';
+    const d = ms => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    state.segments.forEach(([s0, s1, cnt]) => {
+      const btn = document.createElement('button'); btn.textContent = `${d(s0)} – ${d(s1)}`;
+      btn.title = `${cnt.toLocaleString()} records, ${fmtDate(s0)} to ${fmtDate(s1)}`;
+      btn.onclick = () => setView(s0, Math.max(s1, s0 + 36e5)); b.append(btn);
+    });
+    m.append(a, b);
+  }
+}
+
+function renderChannels() {
+  const box = $('#channels'); box.textContent = '';
+  const colors = COLORS(), names = loadNames();
+  for (const ch of state.log.channels) {
+    if (names[nameKey(ch)]) ch.name = names[nameKey(ch)];
+    if (ch.on === undefined) ch.on = state.series[ch.idx].some(v => !Number.isNaN(v));
+    const row = document.createElement('div'); row.className = 'ch' + (ch.on ? '' : ' off');
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = ch.on; cb.setAttribute('aria-label', 'Show ' + ch.name);
+    const key = document.createElement('span'); key.className = 'key'; key.style.background = colors[ch.idx % 8];
+    const nm = document.createElement('input'); nm.className = 'name'; nm.value = ch.name; nm.title = 'Click to rename';
+    const sub = document.createElement('div'); sub.className = 'sub'; sub.id = 'sub' + ch.idx;
+    cb.onchange = () => { ch.on = cb.checked; row.classList.toggle('off', !ch.on); layoutPanels(); };
+    nm.onchange = () => {
+      ch.name = nm.value.trim() || ch.defaultName; nm.value = ch.name;
+      const all = loadNames(); if (ch.name === ch.defaultName) delete all[nameKey(ch)]; else all[nameKey(ch)] = ch.name;
+      localStorage.setItem('prolon.names', JSON.stringify(all)); layoutPanels();
+    };
+    row.append(cb, key, nm, sub); box.append(row);
+  }
+  updateStats();
+}
+
+function visibleRange() {
+  const t = state.t;
+  let lo = lowerBound(t, state.view[0]), hi = lowerBound(t, state.view[1]);
+  if (hi < t.length && t[hi] <= state.view[1]) hi++;
+  return [Math.max(0, lo - 1), Math.min(t.length, hi + 1)];
+}
+function lowerBound(a, x) { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] < x) lo = m + 1; else hi = m; } return lo; }
+
+function updateStats() {
+  const t = state.t, [v0, v1] = state.view;
+  const lo = lowerBound(t, v0), hi = lowerBound(t, v1 + 1);
+  for (const ch of state.log.channels) {
+    const a = state.series[ch.idx]; let mn = Infinity, mx = -Infinity, sum = 0, n = 0, miss = 0;
+    for (let i = lo; i < hi; i++) { const v = a[i]; if (Number.isNaN(v)) { miss++; continue; } if (v < mn) mn = v; if (v > mx) mx = v; sum += v; n++; }
+    const el = document.getElementById('sub' + ch.idx); if (!el) continue;
+    const u = ch.u, f = v => v.toFixed(u.dp);
+    el.textContent = n ? `${f(mn)} – ${f(mx)} ${u.label} · avg ${f(sum / n)}${miss ? ` · ${miss} missing` : ''}` : `no readings in view · ${u.label || 'no unit'}`;
+    el.title = (ch.point ? `Controller point ${ch.point} · ` : '') + `raw unit "${ch.rawUnit}"`;
+  }
+}
+
+function layoutPanels() {
+  const box = $('#charts'); box.textContent = '';
+  const groups = new Map();
+  for (const ch of state.log.channels) if (ch.on) {
+    if (!groups.has(ch.u.group)) groups.set(ch.u.group, []);
+    groups.get(ch.u.group).push(ch);
+  }
+  state.panels = [];
+  const colors = COLORS();
+  const nG = groups.size || 1;
+  const h = Math.max(170, Math.min(340, Math.floor((window.innerHeight - 260) / nG)));
+  for (const [g, chs] of groups) {
+    const div = document.createElement('div'); div.className = 'panel';
+    const title = document.createElement('div'); title.className = 'ptitle'; title.textContent = chs[0].u.label || 'value';
+    const leg = document.createElement('div'); leg.className = 'legend';
+    if (chs.length >= 2) for (const ch of chs) { const s = document.createElement('span'); const i = document.createElement('i'); i.style.background = colors[ch.idx % 8]; s.append(i, document.createTextNode(ch.name)); leg.append(s); }
+    const cv = document.createElement('canvas'); cv.className = 'plot'; cv.style.height = h + 'px';
+    cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', `Trend of ${chs.map(c => c.name).join(', ')} in ${chs[0].u.label}`);
+    div.append(cv, title, leg); box.append(div);
+    const p = { cv, chs, h, leg, title: chs.length === 1 ? chs[0].name + ' · ' + (chs[0].u.label || 'value') : null };
+    if (p.title) title.textContent = p.title;
+    attachPointer(p); state.panels.push(p);
+  }
+  if (!groups.size) { const e = document.createElement('p'); e.className = 'tnote'; e.textContent = 'No points selected. Tick a point on the left to chart it.'; box.append(e); }
+  draw();
+}
+
+/* =====================================================================
+   5. Drawing
+   ===================================================================== */
+const M = { l: 56, r: 14, t: 26, b: 24 };
+const MG = M;
+function niceStep(range, target) {
+  const raw = range / Math.max(1, target), p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
+  return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p;
+}
+const TSTEPS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720, 1440, 2880, 10080, 20160, 43200].map(m => m * 60000);
+function timeTicks(a, b, px) {
+  const want = Math.max(2, Math.floor(px / 110));
+  const step = TSTEPS.find(s => (b - a) / s <= want) || TSTEPS[TSTEPS.length - 1];
+  const out = []; const d0 = new Date(a);
+  let start;
+  if (step >= 864e5) { const d = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate()); start = d.getTime(); }
+  else { const tz = d0.getTimezoneOffset() * 60000; start = Math.floor((a - tz) / step) * step + tz; }
+  for (let x = start; x <= b; x += step) { if (step >= 864e5) { const d = new Date(x); x = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); } if (x >= a) out.push(x); if (out.length > 60) break; }
+  return { ticks: out, step };
+}
+function tickLabel(x, step) {
+  const d = new Date(x), p = n => String(n).padStart(2, '0');
+  const mon = d.toLocaleString(undefined, { month: 'short' });
+  if (step >= 864e5) return `${mon} ${d.getDate()}`;
+  if (d.getHours() === 0 && d.getMinutes() === 0) return `${mon} ${d.getDate()}`;
+  return `${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function setupCanvas(cv, hCss) {
+  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(hCss * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(hCss * dpr); }
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, hCss);
+  return { g, w, h: hCss };
+}
+
+let raf = 0;
+function draw() { cancelAnimationFrame(raf); raf = requestAnimationFrame(drawNow); }
+function drawNow() {
+  if (!state.log) return;
+  const colors = COLORS(), [v0, v1] = state.view, t = state.t, [lo, hi] = visibleRange();
+  const font = '12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  const gapLimit = Math.max(state.interval * 3, 5 * 60000);
+  for (const p of state.panels) {
+    const { g, w, h } = setupCanvas(p.cv, p.h);
+    const M = { ...MG, t: Math.max(MG.t, (p.leg && p.leg.offsetHeight ? p.leg.offsetHeight + 10 : 0)) };
+    const pw = w - M.l - M.r, ph = h - M.t - M.b;
+    const X = x => M.l + (x - v0) / (v1 - v0) * pw;
+    // y extent from visible data
+    let mn = Infinity, mx = -Infinity;
+    for (const ch of p.chs) { const a = state.series[ch.idx]; for (let i = lo; i < hi; i++) { const v = a[i]; if (v < mn) mn = v; if (v > mx) mx = v; } }
+    if (!Number.isFinite(mn)) { mn = 0; mx = 1; }
+    if (mx - mn < 1e-9) { mn -= 1; mx += 1; }
+    const step = niceStep(mx - mn, Math.max(2, Math.floor(ph / 40)));
+    const y0 = Math.floor(mn / step) * step, y1 = Math.ceil(mx / step) * step;
+    const Y = v => M.t + ph - (v - y0) / (y1 - y0) * ph;
+    p.X = X; p.Y = Y; p.pw = pw; p.w = w;
+    g.font = font; g.lineWidth = 1;
+    // gaps in logging
+    g.fillStyle = css('--gap');
+    for (let i = Math.max(lo, 1); i < hi; i++) if (t[i] - t[i - 1] > gapLimit) { const a = Math.max(M.l, X(t[i - 1])), b = Math.min(M.l + pw, X(t[i])); if (b > a) g.fillRect(a, M.t, b - a, ph); }
+    // grid + y labels
+    g.strokeStyle = css('--grid'); g.fillStyle = css('--text-secondary'); g.textAlign = 'right'; g.textBaseline = 'middle';
+    const dec = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
+    for (let v = y0; v <= y1 + step / 2; v += step) { const y = Math.round(Y(v)) + .5; g.beginPath(); g.moveTo(M.l, y); g.lineTo(M.l + pw, y); g.stroke(); g.fillText(v.toFixed(dec), M.l - 8, y); }
+    // x ticks
+    const { ticks, step: ts } = timeTicks(v0, v1, pw);
+    g.textAlign = 'center'; g.textBaseline = 'top';
+    for (const x of ticks) { const xx = Math.round(X(x)) + .5; g.beginPath(); g.moveTo(xx, M.t); g.lineTo(xx, M.t + ph); g.stroke(); g.fillText(tickLabel(x, ts), xx, M.t + ph + 6); }
+    g.strokeStyle = css('--axis'); g.beginPath(); g.moveTo(M.l, M.t + ph + .5); g.lineTo(M.l + pw, M.t + ph + .5); g.stroke();
+    // series
+    g.save(); g.beginPath(); g.rect(M.l, M.t - 2, pw, ph + 4); g.clip();
+    g.lineWidth = 2; g.lineJoin = 'round'; g.lineCap = 'round';
+    for (const ch of p.chs) {
+      const a = state.series[ch.idx]; g.strokeStyle = colors[ch.idx % 8]; g.beginPath();
+      const dense = (hi - lo) > pw * 2;
+      let pen = false, lastT = -Infinity;
+      if (!dense) {
+        for (let i = lo; i < hi; i++) {
+          const v = a[i]; if (Number.isNaN(v) || t[i] - lastT > gapLimit) pen = false;
+          if (Number.isNaN(v)) continue;
+          const x = X(t[i]), y = Y(v);
+          if (pen) g.lineTo(x, y); else { g.moveTo(x, y); if (hi - lo < pw / 6) g.arc(x, y, 0.01, 0, 7); } // isolated points still show
+          pen = true; lastT = t[i];
+        }
+      } else { // min/max per pixel column
+        let col = -1, cmin = 0, cmax = 0, cfirst = 0, clast = 0;
+        const flush = () => { if (col < 0) return; const x = M.l + col + .5; if (pen) g.lineTo(x, Y(cfirst)); else g.moveTo(x, Y(cfirst)); g.lineTo(x, Y(cmin)); g.lineTo(x, Y(cmax)); g.lineTo(x, Y(clast)); pen = true; };
+        for (let i = lo; i < hi; i++) {
+          const v = a[i];
+          if (Number.isNaN(v) || t[i] - lastT > gapLimit) { flush(); col = -1; pen = false; }
+          if (Number.isNaN(v)) continue;
+          const c = Math.floor(X(t[i]) - M.l);
+          if (c !== col) { flush(); col = c; cmin = cmax = cfirst = clast = v; }
+          else { if (v < cmin) cmin = v; if (v > cmax) cmax = v; clast = v; }
+          lastT = t[i];
+        }
+        flush();
+      }
+      g.stroke();
+    }
+    g.restore();
+    // crosshair
+    if (state.hoverIdx >= 0) {
+      const i = state.hoverIdx, x = Math.round(X(t[i])) + .5;
+      if (x >= M.l && x <= M.l + pw) {
+        g.strokeStyle = css('--text-secondary'); g.lineWidth = 1; g.beginPath(); g.moveTo(x, M.t); g.lineTo(x, M.t + ph); g.stroke();
+        for (const ch of p.chs) { const v = state.series[ch.idx][i]; if (Number.isNaN(v)) continue; g.fillStyle = colors[ch.idx % 8]; g.strokeStyle = css('--surface-1'); g.lineWidth = 2; g.beginPath(); g.arc(x, Y(v), 4.5, 0, 7); g.fill(); g.stroke(); }
+      }
+    }
+    // drag selection
+    if (drag && drag.mode === 'zoom') {
+      const a = Math.min(drag.x0, drag.x1), b = Math.max(drag.x0, drag.x1);
+      g.fillStyle = css('--select'); g.fillRect(a, M.t, b - a, ph);
+    }
+  }
+  drawOverview();
+  $('#rangeText').textContent = `${fmtDate(v0)} → ${fmtDate(v1)}  (${fmtDur(v1 - v0)})`;
+  if (state.mode === 'table') renderTable();
+}
+
+function drawOverview() {
+  const cv = $('#ov'); const { g, w, h } = setupCanvas(cv, 46);
+  const [f0, f1] = state.full, t = state.t, pw = w - M.l - M.r;
+  const X = x => M.l + (x - f0) / (f1 - f0) * pw;
+  const ch = state.log.channels.find(c => c.on) || state.log.channels[0];
+  const a = state.series[ch.idx];
+  let mn = Infinity, mx = -Infinity; for (const v of a) { if (v < mn) mn = v; if (v > mx) mx = v; }
+  if (!(mx > mn)) { mn -= 1; mx += 1; }
+  g.strokeStyle = css('--axis'); g.lineWidth = 1; g.beginPath();
+  let pen = false; const gapLimit = Math.max(state.interval * 3, 5 * 60000);
+  for (let i = 0; i < t.length; i++) {
+    const v = a[i]; if (Number.isNaN(v) || (i && t[i] - t[i - 1] > gapLimit)) pen = false;
+    if (Number.isNaN(v)) continue;
+    const x = X(t[i]), y = 4 + (h - 8) * (1 - (v - mn) / (mx - mn));
+    pen ? g.lineTo(x, y) : g.moveTo(x, y); pen = true;
+  }
+  g.stroke();
+  const a0 = X(state.view[0]), a1 = X(state.view[1]);
+  g.fillStyle = css('--select'); g.fillRect(a0, 1, Math.max(2, a1 - a0), h - 2);
+  g.strokeStyle = css('--accent'); g.lineWidth = 1.5; g.strokeRect(a0 + .5, 1.5, Math.max(2, a1 - a0) - 1, h - 3);
+  cv._X = X; cv._pw = pw;
+}
+
+/* =====================================================================
+   6. Interaction
+   ===================================================================== */
+let drag = null;
+function setView(a, b) {
+  const [f0, f1] = state.full, minSpan = Math.max(state.interval * 4, 10 * 60000);
+  let span = Math.max(minSpan, b - a);
+  if (span >= f1 - f0) { a = f0; b = f1; }
+  else { if (a < f0) a = f0; b = a + span; if (b > f1) { b = f1; a = b - span; } }
+  state.view = [a, b]; updateStats(); draw();
+}
+function zoomAt(frac, factor) {
+  const [a, b] = state.view, c = a + (b - a) * frac, span = (b - a) * factor;
+  setView(c - span * frac, c + span * (1 - frac));
+}
+function pan(dt) { const [a, b] = state.view; setView(a + dt, b + dt); }
+
+function attachPointer(p) {
+  const cv = p.cv;
+  const xFrac = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, f: (e.clientX - r.left - M.l) / p.pw }; };
+  cv.addEventListener('pointerdown', e => {
+    cv.setPointerCapture(e.pointerId);
+    const { x } = xFrac(e);
+    drag = { mode: e.shiftKey || e.button === 1 ? 'pan' : 'zoom', x0: x, x1: x, v: state.view.slice(), p };
+  });
+  cv.addEventListener('pointermove', e => {
+    const { x, f } = xFrac(e);
+    if (drag && drag.p === p) {
+      drag.x1 = x;
+      if (drag.mode === 'pan') { const dt = -(x - drag.x0) / p.pw * (drag.v[1] - drag.v[0]); state.view = drag.v.slice(); pan(dt); }
+      else draw();
+    }
+    hover(e, f);
+  });
+  cv.addEventListener('pointerup', e => {
+    if (drag && drag.mode === 'zoom' && Math.abs(drag.x1 - drag.x0) > 6) {
+      const [a, b] = state.view, k = (b - a) / p.pw;
+      const x0 = Math.min(drag.x0, drag.x1) - M.l, x1 = Math.max(drag.x0, drag.x1) - M.l;
+      drag = null; setView(a + x0 * k, a + x1 * k);
+    } else { drag = null; draw(); }
+  });
+  cv.addEventListener('pointerleave', () => { if (!drag) { state.hoverIdx = -1; $('#tip').style.display = 'none'; draw(); } });
+  cv.addEventListener('dblclick', () => setView(...state.full));
+  cv.addEventListener('wheel', e => {
+    e.preventDefault();
+    const { f } = xFrac(e);
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { pan(e.deltaX / p.pw * (state.view[1] - state.view[0])); return; }
+    zoomAt(Math.min(1, Math.max(0, f)), e.deltaY > 0 ? 1.25 : 0.8);
+  }, { passive: false });
+}
+
+function hover(e, f) {
+  const t = state.t, [a, b] = state.view;
+  if (f < 0 || f > 1) { state.hoverIdx = -1; $('#tip').style.display = 'none'; draw(); return; }
+  const x = a + f * (b - a);
+  let i = lowerBound(t, x); if (i > 0 && (i === t.length || x - t[i - 1] < t[i] - x)) i--;
+  state.hoverIdx = i;
+  const tip = $('#tip'); tip.textContent = '';
+  const hd = document.createElement('div'); hd.className = 't'; hd.textContent = fmtDate(t[i], true); tip.append(hd);
+  const colors = COLORS();
+  for (const ch of state.log.channels) if (ch.on) {
+    const v = state.series[ch.idx][i];
+    const row = document.createElement('div'); row.className = 'row';
+    const k = document.createElement('i'); k.style.background = colors[ch.idx % 8];
+    const b2 = document.createElement('b'); b2.textContent = Number.isNaN(v) ? '—' : v.toFixed(ch.u.dp) + (ch.u.label ? ' ' + ch.u.label : '');
+    const s = document.createElement('span'); s.textContent = ch.name;
+    row.append(k, b2, s); tip.append(row);
+  }
+  tip.style.display = 'block';
+  const tw = tip.offsetWidth, th = tip.offsetHeight;
+  let lx = e.clientX + 16, ly = e.clientY + 14;
+  if (lx + tw > innerWidth - 8) lx = e.clientX - tw - 16;
+  if (ly + th > innerHeight - 8) ly = innerHeight - th - 8;
+  tip.style.left = lx + 'px'; tip.style.top = ly + 'px';
+  draw();
+}
+
+// overview brush
+(() => {
+  const cv = $('#ov'); let od = null;
+  cv.addEventListener('pointerdown', e => {
+    if (!state.log) return; cv.setPointerCapture(e.pointerId);
+    const r = cv.getBoundingClientRect(), x = e.clientX - r.left, [f0, f1] = state.full;
+    const tAt = x => f0 + (x - M.l) / cv._pw * (f1 - f0);
+    const a0 = cv._X(state.view[0]), a1 = cv._X(state.view[1]);
+    if (x < a0 || x > a1) { const span = state.view[1] - state.view[0], c = tAt(x); setView(c - span / 2, c + span / 2); }
+    od = { x, v: state.view.slice(), k: (f1 - f0) / cv._pw }; cv.style.cursor = 'grabbing';
+  });
+  cv.addEventListener('pointermove', e => { if (!od) return; const r = cv.getBoundingClientRect(), dt = (e.clientX - r.left - od.x) * od.k; setView(od.v[0] + dt, od.v[1] + dt); });
+  const end = () => { od = null; cv.style.cursor = ''; };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+})();
+
+document.addEventListener('keydown', e => {
+  if (!state.log || e.target.tagName === 'INPUT') return;
+  const span = state.view[1] - state.view[0];
+  if (e.key === 'ArrowLeft') { pan(-span / 4); e.preventDefault(); }
+  else if (e.key === 'ArrowRight') { pan(span / 4); e.preventDefault(); }
+  else if (e.key === '+' || e.key === '=') zoomAt(.5, .66);
+  else if (e.key === '-' || e.key === '_') zoomAt(.5, 1.5);
+  else if (e.key === 'Home' || e.key === 'Escape') setView(...state.full);
+});
+document.querySelectorAll('[data-range]').forEach(b => b.onclick = () => {
+  const r = b.dataset.range; if (r === 'all') return setView(...state.full);
+  setView(state.full[1] - r * 36e5, state.full[1]);
+});
+$('#zoomIn').onclick = () => zoomAt(.5, .66);
+$('#zoomOut').onclick = () => zoomAt(.5, 1.5);
+$('#tempUnit').onchange = e => { state.tempPref = e.target.value; localStorage.setItem('prolon.temp', state.tempPref); const v = state.view; build(); state.view = v; renderAll(false); };
+$('#dateOrder').onchange = e => { state.orderPref = e.target.value; build(); renderAll(true); };
+$('#viewChart').onclick = () => setMode('chart');
+$('#viewTable').onclick = () => setMode('table');
+function setMode(m) {
+  state.mode = m;
+  $('#viewChart').setAttribute('aria-pressed', m === 'chart'); $('#viewTable').setAttribute('aria-pressed', m === 'table');
+  $('#charts').classList.toggle('hidden', m === 'table'); $('#overview').classList.toggle('hidden', m === 'table');
+  document.querySelector('.hint').classList.toggle('hidden', m === 'table');
+  $('#tableView').style.display = m === 'table' ? 'block' : 'none';
+  draw();
+}
+window.addEventListener('resize', () => { if (state.log) layoutPanels(); });
+$('#themeBtn').onclick = () => {
+  const root = document.documentElement;
+  const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  root.dataset.theme = dark ? 'light' : 'dark'; localStorage.setItem('prolon.theme', root.dataset.theme);
+  if (state.log) { renderChannels(); layoutPanels(); }
+};
+if (localStorage.getItem('prolon.theme')) document.documentElement.dataset.theme = localStorage.getItem('prolon.theme');
+
+/* =====================================================================
+   7. Table + exports
+   ===================================================================== */
+function rowsInView() { const t = state.t; return [lowerBound(t, state.view[0]), lowerBound(t, state.view[1] + 1)]; }
+function renderTable() {
+  const box = $('#tableView'); box.textContent = '';
+  const [lo, hi] = rowsInView(), chs = state.log.channels.filter(c => c.on), LIMIT = 3000;
+  const tbl = document.createElement('table'), thead = document.createElement('thead'), tr = document.createElement('tr');
+  for (const h of ['Time', ...chs.map(c => `${c.name}${c.u.label ? ' (' + c.u.label + ')' : ''}`)]) { const th = document.createElement('th'); th.textContent = h; tr.append(th); }
+  thead.append(tr); tbl.append(thead);
+  const tb = document.createElement('tbody');
+  const end = Math.min(hi, lo + LIMIT);
+  for (let i = lo; i < end; i++) {
+    const r = document.createElement('tr'); const td0 = document.createElement('td'); td0.textContent = fmtDate(state.t[i], true); r.append(td0);
+    for (const c of chs) { const v = state.series[c.idx][i]; const td = document.createElement('td'); if (Number.isNaN(v)) { td.textContent = '—'; td.className = 'na'; } else td.textContent = v.toFixed(c.u.dp); r.append(td); }
+    tb.append(r);
+  }
+  tbl.append(tb); box.append(tbl);
+  const note = document.createElement('div'); note.className = 'tnote';
+  note.textContent = hi - lo > LIMIT ? `Showing the first ${LIMIT.toLocaleString()} of ${(hi - lo).toLocaleString()} rows in the current range. Zoom in, or use Export CSV for everything.` : `${(hi - lo).toLocaleString()} rows in the current range.`;
+  box.append(note);
+}
+function download(name, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
+const baseName = () => (state.fileName || 'prolon-log').replace(/\.[^.]+$/, '');
+$('#csvBtn').onclick = () => {
+  const [lo, hi] = rowsInView(), chs = state.log.channels;
+  const q = s => /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  const out = [['Timestamp', ...chs.map(c => q(`${c.name}${c.u.label ? ' (' + c.u.label + ')' : ''}`))].join(',')];
+  for (let i = lo; i < hi; i++) out.push([fmtDate(state.t[i], true), ...chs.map(c => { const v = state.series[c.idx][i]; return Number.isNaN(v) ? '' : v.toFixed(c.u.dp); })].join(','));
+  download(baseName() + '-decoded.csv', new Blob([out.join('\r\n') + '\r\n'], { type: 'text/csv' }));
+};
+$('#pngBtn').onclick = () => {
+  if (!state.panels.length) return;
+  const dpr = window.devicePixelRatio || 1, w = state.panels[0].cv.width, head = Math.round(30 * dpr);
+  const H = head + state.panels.reduce((a, p) => a + p.cv.height, 0);
+  const c = document.createElement('canvas'); c.width = w; c.height = H; const g = c.getContext('2d');
+  g.fillStyle = css('--surface-1'); g.fillRect(0, 0, w, H);
+  g.fillStyle = css('--text-primary'); g.font = `${14 * dpr}px system-ui, sans-serif`; g.textBaseline = 'middle';
+  g.fillText(`${state.fileName} · ${fmtDate(state.view[0])} → ${fmtDate(state.view[1])}`, M.l * dpr, head / 2);
+  let y = head;
+  for (const p of state.panels) {
+    g.drawImage(p.cv, 0, y);
+    g.fillStyle = css('--text-secondary'); g.font = `${12 * dpr}px system-ui, sans-serif`; g.textBaseline = 'top';
+    const label = p.title || p.chs.map(ch => ch.name).join(' / ') + ' · ' + (p.chs[0].u.label || '');
+    g.fillText(label, (M.l + 4) * dpr, y + 6 * dpr);
+    if (!p.title) { let x = w - 14 * dpr; const cols = COLORS(); for (const ch of [...p.chs].reverse()) { const tw = g.measureText(ch.name).width; x -= tw; g.fillStyle = css('--text-secondary'); g.fillText(ch.name, x, y + 4 * dpr); g.fillStyle = cols[ch.idx % 8]; g.fillRect(x - 19 * dpr, y + 10 * dpr, 14 * dpr, 2 * dpr); x -= 30 * dpr; } }
+    y += p.cv.height;
+  }
+  c.toBlob(b => download(baseName() + '.png', b));
+};
+
+/* =====================================================================
+   8. Loading
+   ===================================================================== */
+function renderAll(resetView) {
+  if (resetView) state.view = defaultView();
+  renderMeta(); renderChannels(); layoutPanels();
+}
+async function openFile(file) {
+  try { await openBuffer(file.name, await file.arrayBuffer()); }
+  catch (e) { $('#err').textContent = 'Could not read that file: ' + e.message; }
+}
+async function openBuffer(name, buf) {
+  $('#err').textContent = '';
+  const file = { name };
+  try {
+    const u8 = new Uint8Array(buf, 0, Math.min(8, buf.byteLength));
+    let lines;
+    if (u8[0] === 0xD0 && u8[1] === 0xCF) lines = XLS.toLines(buf).lines;
+    else if (u8[0] === 0x50 && u8[1] === 0x4B) throw new Error('This is an .xlsx file. Save it as .xls or export the log text (.csv) and open that instead.');
+    else lines = new TextDecoder('utf-8').decode(buf).split(/\n/);
+    state.log = parseLog(lines); state.fileName = file.name; state.orderPref = $('#dateOrder').value;
+    build();
+    $('#fileName').textContent = file.name; $('#fileName').title = file.name;
+    $('#drop').classList.add('hidden'); $('#app').classList.remove('hidden');
+    renderAll(true);
+  } catch (e) {
+    console.error(e);
+    $('#drop').classList.remove('hidden'); $('#app').classList.add('hidden');
+    $('#err').textContent = 'Could not read that file: ' + e.message;
+  }
+}
+const fi = $('#fileInput');
+$('#openBtn').onclick = $('#openBtn2').onclick = () => fi.click();
+fi.onchange = () => { if (fi.files[0]) openFile(fi.files[0]); fi.value = ''; };
+
+/* Docker mode: nginx lists a mounted logs/ folder as JSON (autoindex). On a
+   plain file:// open this fetch fails quietly and the page works as before. */
+const LOG_RE = /\.(csv|txt|log|xls)$/i;
+async function openServerLog(name) {
+  try {
+    const r = await fetch('logs/' + encodeURIComponent(name), { cache: 'no-store' });
+    if (!r.ok) throw new Error('server returned ' + r.status);
+    await openBuffer(name, await r.arrayBuffer());
+    history.replaceState(null, '', '?log=' + encodeURIComponent(name));
+  } catch (e) { $('#err').textContent = `Could not load ${name}: ${e.message}`; $('#drop').classList.remove('hidden'); $('#app').classList.add('hidden'); }
+}
+async function loadServerList() {
+  if (location.protocol === 'file:') return;
+  let list;
+  try { const r = await fetch('logs/', { cache: 'no-store' }); if (!r.ok) return; list = await r.json(); } catch { return; }
+  const files = list.filter(f => f.type === 'file' && LOG_RE.test(f.name)).sort((a, b) => new Date(b.mtime) - new Date(a.mtime));
+  const sel = $('#serverSel'), ul = $('#serverList ul');
+  sel.length = 1; ul.textContent = '';
+  const kb = n => n >= 1e6 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+  for (const f of files) {
+    const o = document.createElement('option'); o.value = f.name; o.textContent = f.name; sel.append(o);
+    const li = document.createElement('li'), b = document.createElement('button'), nm = document.createElement('b'), meta = document.createElement('span');
+    nm.textContent = f.name; nm.style.fontWeight = '500';
+    meta.textContent = `${kb(f.size)} · ${new Date(f.mtime).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`;
+    b.append(nm, meta); b.onclick = () => openServerLog(f.name); li.append(b); ul.append(li);
+  }
+  if (!files.length) { const li = document.createElement('li'); li.className = 'tnote'; li.textContent = 'No logs yet. Copy ProLon exports into the logs folder on the server.'; ul.append(li); }
+  $('#serverList').classList.remove('hidden');
+  sel.classList.toggle('hidden', !files.length);
+  const want = new URLSearchParams(location.search).get('log');
+  if (want && files.some(f => f.name === want) && !state.log) openServerLog(want);
+}
+$('#serverSel').onchange = e => { if (e.target.value) openServerLog(e.target.value); e.target.value = ''; };
+$('#serverSel').addEventListener('focus', loadServerList);
+loadServerList();
+['dragenter', 'dragover'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); $('#drop').classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); $('#drop').classList.remove('over'); }));
+document.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) openFile(f); });
+</script>
+</body>
+</html>
